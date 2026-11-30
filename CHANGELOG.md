@@ -1,5 +1,57 @@
 # Changelog
 
+## 2026-11-30 — Content-hashed assets: the version query is gone
+
+Closes #19.
+
+### The problem
+
+NFSHost sits behind an edge cache (`via: e7s`) that serves static assets by
+URL. After a deploy it kept returning the old stylesheet and JS for the same
+URL. The workaround was a `?v=<timestamp>` query on every asset reference,
+bumped by `deploy.sh` on every deploy — whether or not anything had actually
+changed, which meant a new cache key and a cold cache for every visitor on
+every deploy, for no reason.
+
+### The fix
+
+Assets are now published under filenames that contain a hash of their own
+bytes.
+
+- `build-assets.sh` computes the SHA-256 of `style.css`, `main.js`, and
+  `log.js`, truncates it to 8 hex characters, and writes
+  `style.81ea77d3.css`, `main.b907a440.js`, `log.41bae1bf.js`.
+- It then rewrites every asset reference in the four HTML pages to the
+  hashed filename. The `?v=` query is gone from the HTML entirely.
+- The build is idempotent: unchanged sources produce an unchanged hash and
+  no diff, so the edge cache keeps serving its warm copy.
+- `deploy.sh` runs the build, does the syntax checks, rsyncs, and prunes
+  the superseded hashed files both locally and on the remote.
+- `build-assets.sh --check` verifies that every HTML reference points at the
+  current hash.
+
+The URL now changes exactly when the bytes change. A changed stylesheet gets
+a new URL and the edge cache cannot serve stale bytes; an unchanged
+stylesheet keeps its URL and its cached copy.
+
+### What this does not fix
+
+`Cache-Control: immutable` and the CSP header are still not available. The
+account's Apache has no `mod_headers` — a `Header set` directive produces a
+500 on every CSS and JS request — and the web server is the provider's front
+end, whose configuration is not reachable from the account. There is no
+`.user.ini` path either, because PHP is not what serves the static files.
+
+Content-hashing removes the need for the manual version bump, which was the
+actual bug. Long-lived cache headers remain unavailable and are not
+workaround-able from this account.
+
+### Files
+
+- `build-assets.sh` — new; hashing, rewriting, and the `--check` mode
+- `deploy.sh` — no longer bumps a version query; calls the build and prunes
+- `README.md`, `OPEN-ITEMS.md` — updated to describe the hashed build
+
 ## 2026-11-21 — Added the RCW 42.45.180 journal fields, and closed the accessibility review items
 
 Closes #14 and most of #15.

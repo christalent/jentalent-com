@@ -51,17 +51,28 @@ requires the session cookie.
 ./deploy.sh
 ```
 
-This bumps the asset version query, runs the syntax checks
-(`node --check`, `php -l`), and rsyncs to `nfs-jentalent:/home/public/`.
+This runs `build-assets.sh` (content-hash the assets and rewrite the HTML
+references), runs the syntax checks (`node --check`, `php -l`), rsyncs to
+`nfs-jentalent:/home/public/`, and prunes the superseded hashed assets both
+locally and on the remote.
 
-**The asset version is not optional.** NFSHost sits behind an edge cache
+**Assets are content-hashed.** NFSHost sits behind an edge cache
 (`via: e7s`) that serves static assets by URL and will hand back the old
-stylesheet after a deploy. The `?v=` query on every asset reference is what
-makes a change visible. `deploy.sh` handles it.
+stylesheet after a deploy. Each asset is published under a filename that
+contains a hash of its own bytes (`style.81ea77d3.css`), so changing the
+stylesheet produces a new URL and the edge cache cannot serve stale bytes.
+When the bytes do not change, the filename does not change and the cached
+copy stays valid.
+
+Run `build-assets.sh` on its own to rebuild the hashed assets without
+deploying, and `build-assets.sh --check` to verify that every HTML reference
+points at the current hash.
 
 **Do not use `.htaccess` for cache headers.** The account's Apache has no
 `mod_headers`, and a `Header set` directive produces a 500 on every CSS and
-JS request.
+JS request. The server runs on the provider's front end and its config is
+not reachable from the account, so there is no other lever for
+`Cache-Control` or CSP.
 
 **Watch the account.** `nfs-jentalent` (`talent_jentalent`) serves this
 site. The `nfs` alias is a *different* account serving christalent.com, and
@@ -112,7 +123,8 @@ rejections, logout, and a full image round-trip.
 ├── CHANGELOG.md      # what changed, and why
 ├── OPEN-ITEMS.md     # remaining work, in long form
 ├── README.md
-├── deploy.sh         # version bump + syntax checks + rsync
+├── deploy.sh         # build assets + syntax checks + rsync + prune
+├── build-assets.sh   # content-hash assets and rewrite HTML references
 ├── index.html        # home
 ├── services.html     # service list + pricing
 ├── resume.html       # bio + experience

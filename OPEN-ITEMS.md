@@ -3,7 +3,7 @@
 Tracking for work that is agreed on but not yet started. Nothing in this file
 is implemented; it is a record of decisions and of the work still owed.
 
-Last updated: 2026-11-21 (later — compliance fields and accessibility items landed)
+Last updated: 2026-11-30 (content-hashed assets landed; #19 and #8 closed)
 
 **These are also tracked as GitHub Issues** — the repo's convention is that
 work lives in the Issues tab, so this file is the long-form version and the
@@ -15,11 +15,11 @@ issues are the work queue:
 | [#12](https://github.com/christalent/jentalent-com/issues/12) | Rotate the PIN off the chat log |
 | [#13](https://github.com/christalent/jentalent-com/issues/13) | Reimplement "Clear All Entries" — **closed, work not done** |
 | [#14](https://github.com/christalent/jentalent-com/issues/14) | Notarial compliance fields (RCW 42.45.180) — **done** |
-| [#15](https://github.com/christalent/jentalent-com/issues/15) | Remaining code-review items — **done except the CSP header, which is blocked by #19** |
+| [#15](https://github.com/christalent/jentalent-com/issues/15) | Remaining code-review items — **done except the CSP header, which is blocked by the missing `mod_headers`** |
 | [#16](https://github.com/christalent/jentalent-com/issues/16) | Encrypt the uploaded ID images at rest — **reopened** |
 | [#17](https://github.com/christalent/jentalent-com/issues/17) | Merge the branch into master — done |
 | [#18](https://github.com/christalent/jentalent-com/issues/18) | Rewrite the stale README — done |
-| [#19](https://github.com/christalent/jentalent-com/issues/19) | Durable cache policy — **reopened** |
+| [#19](https://github.com/christalent/jentalent-com/issues/19) | Durable cache policy — **done** (content-hashed assets) |
 
 > **Note on the "closed" markers.** PR #20 carried a `Closes #N` line that
 > closed #13, #14, #15, #16, #18 and #19 as collateral — but only #18 was
@@ -28,22 +28,39 @@ issues are the work queue:
 > #13 was closed deliberately: "Clear All Entries" was *removed* rather
 > than left broken, and nothing replaced it. That one is genuinely open
 > work, just tracked as a removal instead of a feature.
+>
+> #19 was reopened on 2026-11-21 and closed again on 2026-11-30 when the
+> content-hashed asset build landed.
 
 ---
 
 ## 9. Durable cache policy for the site assets
 
-**Status:** OPEN — workaround in place, durable fix not done.
+**Status:** DONE — 2026-11-30. Issue #19 closed.
 
 NFSHost sits behind an edge cache (`via: e7s`) that serves static assets by
-URL. After a deploy it keeps returning the old stylesheet and JS for the same
-URL. The version query on asset references is the current workaround, and
-`deploy.sh` bumps it automatically. The open part is removing the manual
-version from the equation — most likely by content-hashing the asset
-filenames. Tracked in issue #19.
+URL. After a deploy it used to keep returning the old stylesheet and JS for
+the same URL. The version query on asset references was the workaround;
+`deploy.sh` bumped it on every deploy, whether or not anything had changed.
 
-**Do not try `.htaccess`.** The account's Apache has no `mod_headers`; a
-`Header set` directive produces a 500 on every CSS and JS request.
+The fix is content-hashed filenames. `build-assets.sh` computes the SHA-256
+of each asset, truncates it to 8 hex characters, and publishes the asset
+under that name (`style.81ea77d3.css`), then rewrites every HTML reference
+to the hashed name. The URL now changes exactly when the bytes change, so
+the edge cache cannot serve a stale asset. The version query is gone from
+the HTML entirely.
+
+The build is idempotent: unchanged sources produce an unchanged hash and no
+diff. `deploy.sh` prunes the superseded hashed files locally and on the
+remote so the docroot does not accumulate dead copies.
+
+**Still not possible:** `Cache-Control: immutable` and the CSP header. The
+account's Apache has no `mod_headers` — a `Header set` directive produces a
+500 on every CSS and JS request — and the web server is the provider's front
+end, so its configuration is not reachable from the account. There is no
+`.user.ini` either (PHP is not the server for static files). Content-hashing
+removes the need for the manual version bump, which was the actual bug;
+long-lived cache headers remain unavailable.
 
 ---
 
@@ -256,11 +273,15 @@ are deliberate deferrals rather than outstanding work.
 
 ## 8. README is stale
 
-**Status:** OPEN.
+**Status:** DONE — the README was rewritten in `129d5f1` (2026-11-21). This
+entry was itself stale; it described the pre-rewrite state of the README.
 
-`README.md` still says the log is client-side, describes `localStorage`, and
-points at `~/repos/websites/deploy.sh` for deployment. The current deploy path
-is `rsync` to `nfs-jentalent:/home/public/` (see the `nfshost-deploy` skill).
-The Stack, Deploy, and Layout sections all need rewriting, and the data
-directory at `/home/tmp/log-data` needs documenting — including the fact that
-it is not covered by git.
+`README.md` had still said the log was client-side, had described
+`localStorage`, and had pointed at `~/repos/websites/deploy.sh` for
+deployment. The current deploy path is `rsync` to `nfs-jentalent:/home/public/`
+(see the `nfshost-deploy` skill). The Stack, Deploy, and Layout sections were
+all rewritten, and the data directory at `/home/tmp/log-data` is now
+documented — including the fact that it is not covered by git.
+
+The Deploy section was updated again on 2026-11-30 to describe the
+content-hashed asset build instead of the version bump.
