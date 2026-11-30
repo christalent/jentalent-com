@@ -16,7 +16,12 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 REMOTE="${REMOTE:-nfs-jentalent}"
+ASSETS=(style.css main.js log.js)
 DOCROOT="${DOCROOT:-/home/public/}"
+
+content_hash() {
+    sha256sum "$1" | cut -c1-8
+}
 
 echo "==> building content-hashed assets"
 ./build-assets.sh
@@ -26,14 +31,8 @@ node --check log.js
 node --check main.js
 php -l api.php > /dev/null
 
-echo "==> pruning stale hashed assets locally"
-# Keep only the current hash for each asset; the previous hash's copy is
-# dead weight and would otherwise accumulate in the docroot forever.
-find . -maxdepth 1 -type f \( -name 'style.*.css' -o -name 'main.*.js' -o -name 'log.*.js' \) \
-    -not -name 'style.css' -not -name 'main.js' -not -name 'log.js' \
-    -print -delete
-
 echo "==> syncing to ${REMOTE}:${DOCROOT}"
+
 rsync -avz \
     --exclude='.git' \
     --exclude='tests/' \
@@ -42,9 +41,31 @@ rsync -avz \
     --exclude='build-assets.sh' \
     ./ "${REMOTE}:${DOCROOT}"
 
-echo "==> pruning stale hashed assets on the remote"
+# Prune AFTER the sync, and only delete hashed copies whose hash is not the
+# current one for that asset. Pruning before the sync would delete the very
+# files the sync is about to publish.
+prune_stale() {
+    local dir="$1"
+    for a in "${ASSETS[@]}"; do
+        base="${a%.*}"
+        ext="${a##*.}"
+        current="${base}.$(content_hash "$a").${ext}"
+        local f
+        for f in "$dir"/${base}.*.${ext}; do
+            [[ -e "$f" ]] || continue
+            [[ "$(basename "$f")" == "$current" ]] && continue
+            echo "    prune $(basename "$f")"
+            rm -f "$f"
+        done
+    done
+}
+
+echo "==> pruning stale hashed assets (local)"
+prune_stale .
+
+echo "==> pruning stale hashed assets (remote)"
 ssh -o BatchMode=yes "${REMOTE}" \
-    "cd '${DOCROOT}' && find . -maxdepth 1 -type f \( -name 'style.*.css' -o -name 'main.*.js' -o -name 'log.*.js' \) -not -name 'style.css' -not -name 'main.js' -not -name 'log.js' -print -delete"
+    "cd '${DOCROOT}' && for a in style.css main.js log.js; do base=\${a%.*}; ext=\${a##*.}; current=\${base}.\$(sha256sum \$a | cut -c1-8).\${ext}; for f in \${base}.*.\${ext}; do [ -e \"\$f\" ] || continue; [ \"\$(basename \"\$f\")\" = \"\$current\" ] && continue; rm -f \"\$f\"; done; done"
 
 echo "==> done. Verify with:"
 echo "    curl -sI https://www.jentalent.com/log.html | grep -i cache"
