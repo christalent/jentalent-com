@@ -21,6 +21,12 @@ cd "$(dirname "$0")"
 ASSETS=(style.css main.js log.js)
 HTML_PAGES=(index.html log.html resume.html services.html)
 
+# 8 hex chars of SHA-256. Short enough to read, wide enough that a collision
+# is not a practical concern for three assets.
+content_hash() {
+    sha256sum "$1" | cut -c1-8
+}
+
 if [[ "${1:-}" == "--check" ]]; then
     fail=0
     for a in "${ASSETS[@]}"; do
@@ -39,12 +45,6 @@ if [[ "${1:-}" == "--check" ]]; then
     done
     exit $fail
 fi
-
-# 8 hex chars of SHA-256. Short enough to read, wide enough that a collision
-# is not a practical concern for three assets.
-content_hash() {
-    sha256sum "$1" | cut -c1-8
-}
 
 echo "==> hashing assets"
 for a in "${ASSETS[@]}"; do
