@@ -1,5 +1,84 @@
 # Changelog
 
+## 2026-12-03 — Notary log backup, and the silent snapshot bug it exposed
+
+Closes #11.
+
+### The problem
+
+The notary journal — the SQLite database and the attached client ID images —
+lived on NFSHost outside the webroot, outside git, and **with no backup
+anywhere**. A disk failure would have lost the log.
+
+### What shipped
+
+`api.php` now refreshes an **online SQLite snapshot** (`VACUUM INTO` — never
+a raw copy of a live DB file) into `/home/tmp/notary-snapshot/` after every
+save, upload, and delete. The snapshot is outside the docroot and 404s over
+HTTP; there is no public endpoint for the data and no cron on NFSHost.
+
+The daily backup job lives in its own repo, `~/repos/notary-log-backup/`:
+
+- pull the snapshot over SSH
+- verify it — SQLite `integrity_check` must pass, **and** every entry that
+  references an image must have that file present
+- package it
+- encrypt the cloud copies (AES-256-CBC, PBKDF2, 480k iterations)
+- push to the Seagate disk (plaintext) and to pcloud / koofr / internxt
+  (encrypted), then **cross-check** that each remote actually lists the
+  object — an rclone exit code of 0 is not sufficient
+- a matching restore script decrypts and re-opens the backup
+
+OneDrive is excluded (documents, not backups). Schedule: Hermes cron
+`9b0eb1bc6410`, daily 1:30am Pacific.
+
+### The bug worth knowing about
+
+While validating the pipeline live, the host snapshot turned out to **stop
+refreshing after a delete**. The journal itself was correct, but the host
+copy kept serving stale content — so a backup taken after a deletion would
+have captured deleted entries.
+
+The cause was not the snapshot logic. It was this:
+
+```
+SQLSTATE[HY000]: General error: 1 cannot VACUUM - SQL statements in progress
+```
+
+`refresh_snapshot()` ran `VACUUM INTO` on the **same PDO connection** the
+caller had just used for its `INSERT`/`UPDATE`/`DELETE`. The caller's
+statement was still in progress, and SQLite refuses to VACUUM in that state.
+
+The exception was caught and handed to `error_log()` — and on NFSHost,
+`error_log()` writes **nowhere**: `log_errors => Off` and no `error_log`
+path is set. The failure was completely invisible. Nothing in the app
+behaved differently; the backup would simply have quietly carried deleted
+entries forever.
+
+**The fix:**
+
+1. `VACUUM INTO` runs on its **own PDO connection**, so there are no other
+   statements in progress.
+2. Snapshot failures now also write to `/home/tmp/snapshot-error.log`, and
+   the backup job **refuses to back up** while that file exists. A
+   known-stale snapshot is rejected rather than silently trusted.
+
+**The lesson:** `error_log()` is not a reliable failure channel on a host
+with `log_errors=Off`. A failure that must be seen needs a file that the
+next process can read.
+
+### Verified
+
+- A real authenticated write refreshed the snapshot; integrity passed and the
+  ID image was copied.
+- The save→delete cycle against the fixed build leaves the snapshot tracking
+  the live journal exactly, with no leftover staging directories.
+- Backup pulled, verified, packaged, encrypted, pushed to all three clouds,
+  each remote cross-checked.
+- Restore verified against **all three clouds and the local Seagate copy**:
+  each decrypted, unpacked, passed `integrity_check`, and had every
+  referenced image present.
+
 ## 2026-11-30 — Content-hashed assets: the version query is gone
 
 Closes #19.

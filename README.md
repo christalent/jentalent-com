@@ -34,10 +34,29 @@ site it has **server-side state**.
   with `finfo`. Files are written at mode 0600 and served only through an
   authenticated endpoint. Deleting an entry deletes its image.
 - **Not covered by git.** The database and the uploads are the only state on
-  this site that cannot be rebuilt from the repo — see issue #11 for the
-  backup plan.
-- **Not encrypted at rest.** The images are protected by the PIN and the
-  webroot boundary, not by encryption. See issue #16.
+  this site that cannot be rebuilt from the repo — see the backup below.
+- **Not encrypted at rest on the host.** The images are protected by the PIN
+  and the webroot boundary, not by encryption. See issue #16. (The *backup
+  copies* on the cloud are encrypted.)
+
+### Backup
+
+The log data is backed up daily. The pipeline lives in its own repo,
+**`~/repos/notary-log-backup/`**.
+
+- After every save, upload, or delete, the app refreshes an **online SQLite
+  snapshot** (`VACUUM INTO` — never a raw copy of a live DB) into
+  `/home/tmp/notary-snapshot/` on the host.
+- A daily job pulls that snapshot over SSH, verifies it (SQLite integrity,
+  plus every referenced ID image actually present), packages it, and
+  **encrypts** the cloud copies with AES-256-CBC/PBKDF2.
+- Targets: `/mnt/backups-ntfs/NotaryLog/` on the Seagate disk (plaintext),
+  and `pcloud:` / `koofr:` / `internxt:` (encrypted). OneDrive is excluded.
+- A restore script decrypts and re-opens the backup to prove it works —
+  **a backup that has never been restored is a hypothesis, not a backup.**
+
+Schedule: Hermes cron `9b0eb1bc6410`, daily 1:30am Pacific. Full detail in
+`BACKUP-PLAN.md`.
 
 ### API
 

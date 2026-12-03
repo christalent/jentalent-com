@@ -3,7 +3,7 @@
 Tracking for work that is agreed on but not yet started. Nothing in this file
 is implemented; it is a record of decisions and of the work still owed.
 
-Last updated: 2026-11-30 (content-hashed assets landed; #19 and #8 closed)
+Last updated: 2026-12-03 (#11 backup shipped; #19 and #8 closed)
 
 **These are also tracked as GitHub Issues** — the repo's convention is that
 work lives in the Issues tab, so this file is the long-form version and the
@@ -11,7 +11,7 @@ issues are the work queue:
 
 | # | Item |
 |---|---|
-| [#11](https://github.com/christalent/jentalent-com/issues/11) | Backup and durability for the notary log |
+| [#11](https://github.com/christalent/jentalent-com/issues/11) | Backup and durability for the notary log — **done** (see `BACKUP-PLAN.md`) |
 | [#12](https://github.com/christalent/jentalent-com/issues/12) | Rotate the PIN off the chat log |
 | [#13](https://github.com/christalent/jentalent-com/issues/13) | Reimplement "Clear All Entries" — **closed, work not done** |
 | [#14](https://github.com/christalent/jentalent-com/issues/14) | Notarial compliance fields (RCW 42.45.180) — **done** |

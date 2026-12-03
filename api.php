@@ -40,6 +40,17 @@ const ALLOWED_IDENTIFICATION_TYPES = [
     'Thumb Print',
 ];
 
+// The backup snapshot. The log data lives outside the webroot on a shared
+// host, so the app refreshes a copy of it here after every write. The backup
+// job on BOSGAME pulls this over SSH. It is NOT web-reachable: /home/tmp is
+// outside the docroot and returns 404 over HTTP.
+//
+// The snapshot is an online SQLite backup (VACUUM INTO), never a raw copy of
+// the live database file -- a raw copy of a live SQLite DB can be torn.
+const SNAPSHOT_DIR = '/home/tmp/notary-snapshot';
+const SNAPSHOT_DB = SNAPSHOT_DIR . '/notary.db';
+const SNAPSHOT_UPLOADS = SNAPSHOT_DIR . '/uploads';
+
 // ---------------------------------------------------------------------------
 // Response helpers
 // ---------------------------------------------------------------------------
@@ -429,6 +440,8 @@ function handle_save(): never
         }
     }
 
+    refresh_snapshot();
+
     $row = $pdo->prepare('SELECT * FROM entries WHERE id = ?');
     $row->execute([$id]);
     $result = $row->fetch();
@@ -458,7 +471,122 @@ function handle_delete(): never
 
     $stmt = $pdo->prepare('DELETE FROM entries WHERE id = ?');
     $stmt->execute([$id]);
+
+    refresh_snapshot();
+
     respond(200, ['ok' => true]);
+}
+
+// ---------------------------------------------------------------------------
+// Backup snapshot
+// ---------------------------------------------------------------------------
+
+/**
+ * Remove a directory tree. Used to clear the previous snapshot before
+ * writing a new one -- the snapshot must never contain a mix of two
+ * generations of the log.
+ */
+function rmtree(string $dir): void
+{
+    if (!is_dir($dir)) {
+        return;
+    }
+    $items = scandir($dir);
+    if ($items === false) {
+        return;
+    }
+    foreach ($items as $item) {
+        if ($item === '.' || $item === '..') {
+            continue;
+        }
+        $path = $dir . '/' . $item;
+        if (is_dir($path) && !is_link($path)) {
+            rmtree($path);
+        } else {
+            @unlink($path);
+        }
+    }
+    @rmdir($dir);
+}
+
+/**
+ * Write a fresh snapshot of the log to SNAPSHOT_DIR.
+ *
+ * This runs after every write, so the snapshot on the host is never more
+ * than one write behind the live data. The backup job on BOSGAME pulls it
+ * over SSH -- there is no cron on the host and no public endpoint.
+ *
+ * Failures are logged but never surfaced to the user: a failed snapshot
+ * must not block saving a log entry.
+ */
+function refresh_snapshot(): void
+{
+    try {
+        $pdo = db();
+
+        // Build the new snapshot beside the old one, then swap it in. A
+        // crash mid-write leaves the previous snapshot intact rather than
+        // a half-written one.
+        $staging = SNAPSHOT_DIR . '.new';
+        rmtree($staging);
+
+        if (!is_dir($staging) && !@mkdir($staging, 0755, true) && !is_dir($staging)) {
+            throw new RuntimeException('cannot create staging directory');
+        }
+
+        // VACUUM INTO is SQLite's online backup API: it takes a consistent
+        // snapshot of a live database without copying the file.
+        //
+        // It must run on its OWN connection. VACUUM cannot run while another
+        // statement is in progress on the same connection, and the caller's
+        // statement (the INSERT/UPDATE/DELETE that triggered this refresh)
+        // is still open when we get here. On the shared connection that
+        // produced "cannot VACUUM - SQL statements in progress", the
+        // snapshot silently failed to refresh and the host kept serving a
+        // stale copy of the log. A separate connection has no open
+        // statements, so the VACUUM always succeeds.
+        $snapshotPdo = new PDO('sqlite:' . DB_FILE);
+        $snapshotPdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $snapshotPdo->exec('VACUUM INTO ' . $snapshotPdo->quote($staging . '/notary.db'));
+        $snapshotPdo = null;
+        @chmod($staging . '/notary.db', 0644);
+
+        // Copy the uploaded identification images alongside the database.
+        $uploadDir = $staging . '/uploads';
+        if (!is_dir($uploadDir) && !@mkdir($uploadDir, 0755, true) && !is_dir($uploadDir)) {
+            throw new RuntimeException('cannot create uploads directory');
+        }
+        $files = glob(UPLOAD_DIR . '/*');
+        if (is_array($files)) {
+            foreach ($files as $file) {
+                if (is_file($file)) {
+                    copy($file, $uploadDir . '/' . basename($file));
+                    @chmod($uploadDir . '/' . basename($file), 0644);
+                }
+            }
+        }
+
+        // Swap: move the old one aside, put the new one in place, then
+        // delete the old one.
+        $retired = SNAPSHOT_DIR . '.old';
+        rmtree($retired);
+        if (is_dir(SNAPSHOT_DIR)) {
+            @rename(SNAPSHOT_DIR, $retired);
+        }
+        @rename($staging, SNAPSHOT_DIR);
+        rmtree($retired);
+    } catch (Throwable $e) {
+        // NFSHost runs PHP with log_errors=Off and no error_log path, so
+        // error_log() writes nowhere and a failed snapshot is invisible.
+        // Write to a file the backup job can read instead, so a stale
+        // snapshot is detected rather than silently trusted.
+        @file_put_contents(
+            '/home/tmp/snapshot-error.log',
+            gmdate('c') . ' snapshot failed: ' . $e->getMessage() . "\n",
+            FILE_APPEND
+        );
+        error_log('notary log: snapshot failed: ' . $e->getMessage());
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -539,6 +667,8 @@ function handle_upload(): never
 
     $stmt = $pdo->prepare('UPDATE entries SET image_file = ?, updated_at = ? WHERE id = ?');
     $stmt->execute([$fileName, gmdate('c'), $id]);
+
+    refresh_snapshot();
 
     respond(200, ['ok' => true, 'id' => $id, 'hasImage' => true]);
 }
