@@ -34,8 +34,10 @@ php -l api.php > /dev/null
 
 echo "==> syncing to ${REMOTE}:${DOCROOT}"
 
-rsync -avz \
+rsync -avz --chmod=D755,F644 \
     --exclude='.git' \
+    --exclude='*.md' \
+    --exclude='.gitignore' \
     --exclude='tests/' \
     --exclude='deploy.sh' \
     --exclude='build-assets.sh' \
