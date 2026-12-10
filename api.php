@@ -61,6 +61,7 @@ function respond(int $status, array $payload): never
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, private');
     header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
@@ -717,6 +718,7 @@ function handle_image(): never
     header('Content-Disposition: inline; filename="' . basename($path) . '"');
     header('Cache-Control: no-store, private');
     header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
     readfile($path);
     exit;
 }
