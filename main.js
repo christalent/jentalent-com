@@ -1,4 +1,4 @@
-// Jenifer Talent - Notary Public Site
+// Jeniffer Talent - Notary Public Site
 // Main JS - Nav and utilities
 
 (function () {

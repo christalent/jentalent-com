@@ -19,7 +19,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 ASSETS=(style.css main.js log.js)
-HTML_PAGES=(index.html log.html resume.html services.html)
+HTML_PAGES=(index.html log.html resume.html services.html 404.html)
 
 # 8 hex chars of SHA-256. Short enough to read, wide enough that a collision
 # is not a practical concern for three assets.
@@ -67,8 +67,13 @@ for f in "${HTML_PAGES[@]}"; do
         # Replace the plain filename and any legacy ?v= query with the
         # content-hashed filename, preserving the surrounding quotes and
         # any directory prefix.
+        # Two forms to rewrite: the plain name (style.css) and an
+        # already content-hashed name (style.81ea77d3.css). Without the
+        # second, changing an asset would publish a new file while the
+        # HTML kept pointing at the old one.
         sed -i -E \
-            "s#${base}\.${ext}(\?v=[0-9A-Za-z._-]+)?#${base}.${h}.${ext}#g" \
+            -e "s#${base}\.[0-9a-f]{8}\.${ext}#${base}.${h}.${ext}#g" \
+            -e "s#${base}\.${ext}(\?v=[0-9A-Za-z._-]+)?#${base}.${h}.${ext}#g" \
             "$f"
     done
 done

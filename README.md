@@ -1,6 +1,6 @@
 # jentalent.com
 
-Website for Jenifer Talent, Notary Public (Longview, WA).
+Website for Jeniffer Talent, Notary Public (Longview, WA).
 
 ## Live
 
@@ -9,7 +9,7 @@ https://www.jentalent.com
 ## Stack
 
 - Plain HTML, CSS, vanilla JavaScript — no build step, no framework
-- 4 static pages: `index.html`, `services.html`, `resume.html`, `log.html`
+- 5 static pages: `index.html`, `services.html`, `resume.html`, `log.html`, `404.html`
 - One stylesheet (`style.css`)
 - `main.js` — mobile menu + smooth scroll, shared across all pages
 - `log.js` — notary log client (loaded only on `log.html`)
@@ -72,8 +72,8 @@ requires the session cookie.
 
 This runs `build-assets.sh` (content-hash the assets and rewrite the HTML
 references), runs the syntax checks (`node --check`, `php -l`), rsyncs to
-`nfs-jentalent:/home/public/`, and prunes the superseded hashed assets both
-locally and on the remote.
+`nfs-jentalent:/home/public/` (including `.htaccess` and `404.html`), and
+prunes the superseded hashed assets both locally and on the remote.
 
 **Assets are content-hashed.** NFSHost sits behind an edge cache
 (`via: e7s`) that serves static assets by URL and will hand back the old
@@ -87,11 +87,18 @@ Run `build-assets.sh` on its own to rebuild the hashed assets without
 deploying, and `build-assets.sh --check` to verify that every HTML reference
 points at the current hash.
 
-**Do not use `.htaccess` for cache headers.** The account's Apache has no
-`mod_headers`, and a `Header set` directive produces a 500 on every CSS and
-JS request. The server runs on the provider's front end and its config is
-not reachable from the account, so there is no other lever for
-`Cache-Control` or CSP.
+**`.htaccess` ships with the site, with guarded directives.** The account's
+Apache has no `mod_headers`, and a bare `Header set` directive produces a
+500 on every CSS and JS request, so every directive in `.htaccess` sits
+inside an `<IfModule>` block: a missing module is skipped, not fatal. That
+buys the canonical `jentalent.com` -> `www.jentalent.com` 301 (path and
+query string preserved), `http` -> `https`, the security headers, and the
+custom `404.html`.
+
+It does not buy `Cache-Control` or a CSP — those need `mod_headers`, and the
+server runs on the provider's front end, whose config is not reachable from
+the account. The security-header block is skipped on a host without
+`mod_headers`, so check the live headers before relying on them.
 
 **Watch the account.** `nfs-jentalent` (`talent_jentalent`) serves this
 site. The `nfs` alias is a *different* account serving christalent.com, and
@@ -142,6 +149,8 @@ rejections, logout, and a full image round-trip.
 ├── CHANGELOG.md      # what changed, and why
 ├── OPEN-ITEMS.md     # remaining work, in long form
 ├── README.md
+├── .htaccess         # canonical redirects, security headers, 404
+├── 404.html          # custom not-found page
 ├── deploy.sh         # build assets + syntax checks + rsync + prune
 ├── build-assets.sh   # content-hash assets and rewrite HTML references
 ├── index.html        # home

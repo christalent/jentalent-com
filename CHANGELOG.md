@@ -1,5 +1,73 @@
 # Changelog
 
+## 2026-12-09 — Review batch: name spelling, canonical redirects, nav a11y, and a 404 page
+
+A batch of small corrections to the public site. None of it touches the
+notary log, `api.php`, or any of the service wording beyond what is listed
+here.
+
+### Name spelling
+
+The owner's first name was spelled `Jenifer` across the site — titles, meta
+descriptions, Open Graph and Twitter cards, the nav logo, the hero, the
+About section, the footers, the resume, the JSON-LD, and the `main.js`
+header comment. It is now `Jeniffer` everywhere, matching the email
+address `jeniffer@jeniffer.org`. The `jentalent.com` domain and every URL
+are unchanged.
+
+### Canonical redirects, security headers, and a 404 page
+
+`.htaccess` now ships with the site (it used to be excluded from the
+rsync). It carries:
+
+- a 301 from `jentalent.com` to `www.jentalent.com`, path and query string
+  preserved
+- `http` to `https`
+- `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`
+  and `Referrer-Policy`
+- `ErrorDocument 404 /404.html`, with a new `404.html` in the site's own
+  style
+
+Every directive sits in an `<IfModule>` block. The account's Apache has no
+`mod_headers`, and a bare `Header` directive there is a 500 on every CSS
+and JS request — the guard turns a missing module into a no-op. No CSP is
+set: it needs `mod_headers` too.
+
+### Navigation
+
+- `aria-current="page"` on the active link, desktop and mobile
+- the "Local Log (private)" link is gone from the public pages; `log.html`
+  now labels it "Notary Log" and is no longer linked from `index`,
+  `services` or `resume`
+- `robots.txt` no longer disallows `/log.html`; the page keeps its
+  `noindex` meta tag
+
+### Content
+
+- the Remote Online Notarization card is gone from the services page
+- the resume commission line now reads "Commissioned Washington Notary
+  Public | Serving Cowlitz County" — the year was dropped
+- the services page carries a short disclaimer: "I am a notary public, not
+  an attorney. I cannot give legal advice, choose the type of notarization
+  for you, or draft documents."
+- the JSON-LD on the home page no longer claims opening hours; the site
+  says by appointment, and the structured data said otherwise
+
+### Build
+
+`build-assets.sh` now rewrites an existing content-hashed reference as
+well as a plain one. It only replaced `style.css`, so once a page pointed
+at `style.81ea77d3.css` a changed stylesheet published a new file while
+the HTML kept pointing at the old one — and `deploy.sh` then pruned the
+files the page was still asking for. `404.html` was added to the list of
+pages the build rewrites.
+
+The `html: main.js is deferred` assertion in `tests/log-logic.test.js` was
+looking for the literal `main.js`, which the content-hash build had already
+made impossible, so it failed on `master` before this batch. The regex now
+accepts the hashed filename and still fails if the shared script is not
+deferred. The suite is 106/106.
+
 ## 2026-12-03 — Notary log backup, and the silent snapshot bug it exposed
 
 Closes #11.

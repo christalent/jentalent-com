@@ -497,7 +497,9 @@ function check(label, actual, expected) {
   check('html: the stat boxes are not separate live regions', individualLiveRegions, 0);
 
   // The shared script is deferred so it cannot block parsing.
-  check('html: main.js is deferred', /<script defer src="main\.js/.test(html), true);
+  // The shared script is deferred so it cannot block parsing. The filename
+  // is content-hashed (main.<hash>.js), so the plain name is optional.
+  check('html: main.js is deferred', /<script defer src="main(\.[0-9a-f]{8})?\.js/.test(html), true);
 
   // A skip link lets a keyboard user bypass the navigation.
   check('html: the log page has a skip link', html.includes('class="skip-link"'), true);

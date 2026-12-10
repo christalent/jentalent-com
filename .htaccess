@@ -1,0 +1,33 @@
+# jentalent.com - Apache configuration for the NFSHost account.
+#
+# Every directive below sits inside an <IfModule> block. This account's
+# Apache is missing at least one module (mod_headers), and an unknown
+# directive in .htaccess is a 500 on every request. The guard turns a
+# missing module into a no-op instead of an outage.
+
+# Custom 404. ErrorDocument is a core directive and needs no module.
+ErrorDocument 404 /404.html
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Canonical host: jentalent.com -> www.jentalent.com.
+    # The path and query string are preserved.
+    RewriteCond %{HTTP_HOST} ^jentalent\.com(:[0-9]+)?$ [NC]
+    RewriteRule ^ https://www.jentalent.com%{REQUEST_URI} [R=301,L]
+
+    # http -> https for every other host, path and query string preserved.
+    # Both conditions must say "not https": if TLS is terminated at the
+    # provider's front end, %HTTPS is "off" for a request that already
+    # arrived over https, and redirecting on it alone would loop.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set Strict-Transport-Security "max-age=31536000"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>

@@ -7,8 +7,9 @@
 # bytes. build-assets.sh does the hashing and rewrites the HTML; this
 # script runs it, checks syntax, and syncs.
 #
-# The NFSHost account does not allow .htaccess (mod_headers is absent),
-# so a Header set directive produces a 500 on every CSS and JS request.
+# .htaccess ships with the site. Every directive in it is wrapped in an
+# <IfModule> block, so a module this account lacks (mod_headers) is
+# skipped instead of turning into a 500 on every CSS and JS request.
 #
 # Usage: ./deploy.sh
 set -euo pipefail
@@ -36,7 +37,6 @@ echo "==> syncing to ${REMOTE}:${DOCROOT}"
 rsync -avz \
     --exclude='.git' \
     --exclude='tests/' \
-    --exclude='.htaccess' \
     --exclude='deploy.sh' \
     --exclude='build-assets.sh' \
     ./ "${REMOTE}:${DOCROOT}"
@@ -70,3 +70,4 @@ ssh -o BatchMode=yes "${REMOTE}" \
 echo "==> done. Verify with:"
 echo "    curl -sI https://www.jentalent.com/log.html | grep -i cache"
 echo "    grep -oE '[a-z]+\\.[0-9a-f]{8}\\.(css|js)' ${REMOTE}:${DOCROOT}/index.html"
+echo "    curl -sI https://www.jentalent.com/no-such-page | head -1"
