@@ -8,7 +8,7 @@ function check(ok, message) {
 
 async function run() {
   const targets = [...read('404.html').matchAll(/(?:href|src)="([^"]+)"/g)]
-    .map(match => match[1]).filter(url => !/^(data:|#|https:)/.test(url));
+    .map(match => match[1]).filter(url => !/^(data:|#|https:|tel:|mailto:)/.test(url));
   check(targets.includes('/index.html') && targets.every(url => /^\/[^/]/.test(url)),
     '404 navigation and assets must resolve from the site root');
 

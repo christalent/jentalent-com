@@ -9,9 +9,9 @@ https://www.jentalent.com
 ## Stack
 
 - Plain HTML, CSS, vanilla JavaScript — no build step, no framework
-- 5 static pages: `index.html`, `services.html`, `resume.html`, `log.html`, `404.html`
-- One stylesheet (`style.css`)
-- `main.js` — mobile menu + smooth scroll, shared across all pages
+- Public pages use evergreen-v1.css, river.jpg and sprig.svg. Bump asset URLs when editing cached assets.
+- The private log uses style.css, journal-v1.css and main.js for navigation.
+- appointment.php accepts scheduling requests and uses PHP mail with a fixed recipient and BCC. Requires writable /home/tmp and SQLite on the host. Before launch verify both inboxes, Reply-To and error handling with synthetic details on staging. No appointment is booked automatically.
 - `log.js` — notary log client (loaded only on `log.html`)
 - `api.php` — the notary log's server-side API (PHP 8.3 + SQLite)
 - Hosted on NearlyFreeSpeech

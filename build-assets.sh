@@ -85,5 +85,6 @@ echo "==> checking syntax"
 node --check log.js
 node --check main.js
 php -l api.php > /dev/null
+php -l appointment.php > /dev/null
 
 echo "==> done"
