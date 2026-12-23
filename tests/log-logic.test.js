@@ -12,7 +12,7 @@
 //
 // Run: TZ=America/Los_Angeles node tests/log-logic.test.js
 //
-//      API_URL=https://www.jentalent.com/api.php API_PIN=884000 \
+//      API_URL=https://www.jentalent.com/api.php API_PIN=<pin> \
 //        TZ=America/Los_Angeles node tests/log-logic.test.js
 const fs = require('fs');
 const path = require('path');

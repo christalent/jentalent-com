@@ -476,7 +476,7 @@ onto the server, so it works from any device — phone, laptop, desktop.
 
 ### Security notes
 
-- The PIN (`884000`) was supplied over chat and is therefore in a chat log.
+- The PIN was supplied over chat and is therefore in a chat log.
   It should be rotated to something not shared in a transcript.
 - A six-digit PIN with an 8-hour session is thin protection for state ID
   photos. The lockout and server-side verification are what make it

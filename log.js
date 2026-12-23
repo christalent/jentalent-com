@@ -382,6 +382,7 @@
   }
 
   function showModal() {
+    clearFormError();
     lastFocusedElement = document.activeElement;
     getEl('entryModal').classList.add('show');
     // The scroll lock has to be applied to <html> too, or the document
@@ -394,7 +395,10 @@
     if (firstField) firstField.focus();
   }
 
+  let saving = false;
+
   function closeModal() {
+    if (saving) return;
     getEl('entryModal').classList.remove('show');
     document.body.classList.remove('modal-open');
     document.documentElement.classList.remove('modal-open');
@@ -511,7 +515,9 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || 'The image could not be uploaded.');
+      const error = new Error(data.error || 'The image could not be uploaded.');
+      error.expired = res.status === 401;
+      throw error;
     }
     pendingImageFile = null;
     return data;
@@ -541,6 +547,7 @@
 
   async function saveEntry(event) {
     event.preventDefault();
+    if (saving) return;
     clearFormError();
 
     const idEl = getEl('entryId');
@@ -606,18 +613,20 @@
     }
 
     const saveBtn = getEl('saveEntryBtn');
+    let committed = false;
+    saving = true;
+    const imageInput = getEl('entryImage');
+    if (imageInput) imageInput.disabled = true;
     if (saveBtn) saveBtn.disabled = true;
 
     try {
       const data = await api('save', { method: 'POST', body: { entry: record } });
       const saved = data.entry;
 
-      // Attach a newly chosen image to the saved entry.
-      if (pendingImageFile && saved && saved.id) {
-        await uploadImage(saved.id);
-        saved.hasImage = true;
-      }
-
+      // Saving and uploading are separate requests. Retry against the
+      // committed row even when the upload fails.
+      committed = true;
+      idEl.value = saved.id;
       const idx = entries.findIndex((e) => e.id === saved.id);
       if (idx >= 0) {
         entries[idx] = saved;
@@ -625,16 +634,37 @@
         entries.push(saved);
       }
 
+      if (pendingImageFile) {
+        try {
+          await uploadImage(saved.id);
+          saved.hasImage = true;
+        } catch (err) {
+          if (err.expired) throw err;
+          renderEntries();
+          setText('modalTitle', 'Edit Entry');
+          showFormError('Entry saved. Image upload failed. ' + err.message +
+            ' Save again to retry or close to keep the entry as saved.');
+          return;
+        }
+      }
       renderEntries();
+      saving = false;
       closeModal();
       restoreFocusToEntry(saved.id);
     } catch (err) {
       if (err.expired) {
+        saving = false;
+        closeModal();
+        clearImagePreview();
+        getEl('entryForm').reset();
         await handleSessionExpired();
+        if (committed) showPinError('Entry saved. Session expired during image upload. Sign in to check the image.');
         return;
       }
       showFormError(err.message || 'The entry could not be saved.');
     } finally {
+      saving = false;
+      if (imageInput) imageInput.disabled = false;
       if (saveBtn) saveBtn.disabled = false;
     }
   }

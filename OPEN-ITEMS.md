@@ -154,7 +154,7 @@ Mirror to BOSGAME as the hot copy, and cloud as the offsite copy.
 **Decision (2026-11-21, Chris):** *"I think we'll keep the pin while
 prototyping."*
 
-**Context:** the PIN (`884000`) was supplied over Discord chat, so it exists in
+**Context:** the PIN was supplied over Discord chat, so it exists in
 a chat transcript and in the session archive. It is stored server-side as a
 PBKDF2-HMAC-SHA256 hash (120k iterations, random salt), so the plaintext is not
 on disk — but anyone with the transcript has the PIN.
