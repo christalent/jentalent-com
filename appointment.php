@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+const SENDER = 'jen@jentalent.com';
+const RECIPIENTS = ['primary' => 'jen@jentalent.com', 'copy' => 'jeniffer@jeniffer.org'];
+const STORE_DIR = '/home/tmp/appointment-requests'; // outside the webroot
+const REQUEST_DAYS = 14;
+const DELIVERY_DAYS = 90;
+
 header('Cache-Control: no-store');
 header('Content-Type: text/html; charset=UTF-8');
 
@@ -58,17 +64,64 @@ if ($hits > 5) {
     stopRequest(429, 'Too many requests. Please try again in an hour.');
 }
 
+// mail() returning true only means the host queued the message. Keep a short-lived
+// private copy so a request that never arrives can still be recovered.
+$reference = strtoupper(bin2hex(random_bytes(4)));
+$store = null;
+try {
+    umask(0007); // the SSH user is in group web and needs to read this
+    if (!is_dir(STORE_DIR)) {
+        @mkdir(STORE_DIR, 0770);
+    }
+    $store = new PDO('sqlite:' . STORE_DIR . '/requests.sqlite');
+    $store->exec('PRAGMA busy_timeout=3000');
+    $store->exec('PRAGMA secure_delete=ON');
+    $store->exec('CREATE TABLE IF NOT EXISTS requests (reference TEXT PRIMARY KEY,
+        created INTEGER, name TEXT, email TEXT, phone TEXT, town TEXT, preferred TEXT)');
+    // No customer details belong in this table.
+    $store->exec('CREATE TABLE IF NOT EXISTS deliveries (reference TEXT, created INTEGER,
+        recipient TEXT, accepted INTEGER, error TEXT)');
+    @chmod(STORE_DIR . '/requests.sqlite', 0660); // SQLite creates files as 0644 at most
+    $store->exec('DELETE FROM requests WHERE created < ' . (time() - REQUEST_DAYS * 86400));
+    $store->exec('DELETE FROM deliveries WHERE created < ' . (time() - DELIVERY_DAYS * 86400));
+    $store->prepare('INSERT INTO requests VALUES (?, ?, ?, ?, ?, ?, ?)')->execute(
+        [$reference, time(), $fields['name'], $fields['email'], $fields['phone'],
+            $fields['town'], $fields['when']]);
+} catch (PDOException $error) {
+    // Storage is a safety net. Never let it stop the email.
+    error_log('appointment: could not store request ' . $reference);
+}
+
 $body = "Appointment request from jentalent.com\n\n";
 foreach ($fields as $key=>$value) {
     $body .= ucfirst($key) . ': ' . $value . "\n";
 }
+$body .= "\nReference: $reference\n";
 $headers = [
-    'From' => 'Jeniffer Talent Website <jen@jentalent.com>',
-    'Bcc' => 'jeniffer@jeniffer.org',
+    'From' => 'Jeniffer Talent Website <' . SENDER . '>',
     'Reply-To' => $fields['email'],
+    'MIME-Version' => '1.0',
     'Content-Type' => 'text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding' => '8bit',
 ];
-if (!mail('jen@jentalent.com', 'Notary appointment request', wordwrap($body, 72), $headers)) {
+
+// Separate messages, not a Bcc header: neither copy can reveal the other address,
+// and each result is recorded. -f sets the envelope sender (Return-Path) that SPF
+// checks. It must stay on jentalent.com to align with the From header for DMARC.
+$accepted = 0;
+foreach (RECIPIENTS as $label=>$address) {
+    error_clear_last();
+    $sent = @mail($address, 'Notary appointment request', wordwrap($body, 72), $headers, '-f' . SENDER);
+    $accepted += (int) $sent;
+    $problem = $sent ? '' : preg_replace('/\S+@\S+/', '[address]', error_get_last()['message'] ?? 'mail() returned false');
+    try {
+        $store?->prepare('INSERT INTO deliveries VALUES (?, ?, ?, ?, ?)')
+            ->execute([$reference, time(), $label, (int) $sent, $problem]);
+    } catch (PDOException $error) {
+        error_log('appointment: could not record delivery ' . $reference);
+    }
+}
+if ($accepted === 0) {
     stopRequest(503, 'Email is temporarily unavailable. Please call instead.');
 }
 header('Location: /thanks.html', true, 303);

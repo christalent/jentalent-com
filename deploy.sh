@@ -39,6 +39,7 @@ rsync -avz --chmod=D755,F644 \
     --exclude='*.md' \
     --exclude='.gitignore' \
     --exclude='tests/' \
+    --exclude='tools/' \
     --exclude='deploy.sh' \
     --exclude='build-assets.sh' \
     ./ "${REMOTE}:${DOCROOT}"

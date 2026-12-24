@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 — Appointment email delivery
+
+- set the envelope sender to `jen@jentalent.com` so SPF can align for DMARC;
+  this also needs `include:sites.nearlyfreespeech.net` in the SPF record
+- send the second copy as its own message instead of relying on a Bcc header
+- keep requests for 14 days and delivery results for 90, outside the webroot
+
 ## 2026-12-09 — Review batch: name spelling, canonical redirects, nav a11y, and a 404 page
 
 A batch of small corrections to the public site. None of it touches the

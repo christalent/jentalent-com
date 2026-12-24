@@ -11,7 +11,7 @@ https://www.jentalent.com
 - Plain HTML, CSS, vanilla JavaScript — no build step, no framework
 - Public pages use evergreen-v1.css, river.jpg and sprig.svg. Bump asset URLs when editing cached assets.
 - The private log uses style.css, journal-v1.css and main.js for navigation.
-- appointment.php accepts scheduling requests and uses PHP mail with a fixed recipient and BCC. Requires writable /home/tmp and SQLite on the host. Before launch verify both inboxes, Reply-To and error handling with synthetic details on staging. No appointment is booked automatically.
+- `appointment.php` accepts scheduling requests and emails two separate messages with PHP `mail()`. Requires writable `/home/tmp`, SQLite, and `include:sites.nearlyfreespeech.net` in the domain's SPF record. No appointment is booked automatically. See "Appointment email" below.
 - `log.js` — notary log client (loaded only on `log.html`)
 - `api.php` — the notary log's server-side API (PHP 8.3 + SQLite)
 - Hosted on NearlyFreeSpeech
@@ -63,6 +63,22 @@ Schedule: Hermes cron `9b0eb1bc6410`, daily 1:30am Pacific. Full detail in
 `api.php?action=...` — `status`, `login`, `logout`, `list`, `save`,
 `delete`, `upload`, `image`. Every action except `status` and `login`
 requires the session cookie.
+
+## Appointment email
+
+`mail()` returning true means the host queued the message, not that it arrived.
+The Site Information panel's "Email Sending" line has the sent, bounced and dropped counts.
+
+Each request is kept for 14 days in `/home/tmp/appointment-requests/`, outside
+the webroot, with a delivery record (no customer details) kept for 90 days.
+Expired rows are removed on the next submission or by `purge`.
+Run the tool from a checkout; it is never deployed:
+
+```bash
+ssh nfs-jentalent php -- status < tools/appointment-requests.php  # no customer details
+ssh nfs-jentalent php -- list   < tools/appointment-requests.php  # shows customer details
+ssh nfs-jentalent php -- purge  < tools/appointment-requests.php
+```
 
 ## Deploy
 
@@ -133,6 +149,12 @@ API_URL=https://www.jentalent.com/api.php API_PIN=<pin> \
 
 The live layer covers auth rejection, the CRUD round-trip, validation
 rejections, logout, and a full image round-trip.
+
+The appointment form test uses a fake mail program and sends nothing:
+
+```bash
+node tests/appointment.test.js
+```
 
 ## Repo conventions
 
